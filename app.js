@@ -8,6 +8,9 @@ function syncBadgeSpace() {
 syncBadgeSpace();
 new MutationObserver(syncBadgeSpace).observe(document.body, { childList: true });
 
+// 原生安卓 App(WebView)里:系统手势区已由原生层排除,底部按钮无需额外抬高;录音走原生降噪管线。
+if (window.AndroidBridge) document.documentElement.classList.add('native-app');
+
 const $ = selector => document.querySelector(selector);
 const holdButton = $('#record');
 const projectDialog = $('#project-dialog');

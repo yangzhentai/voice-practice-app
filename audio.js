@@ -7,6 +7,20 @@ function stopTracks(stream) {
   stream?.getTracks().forEach(track => track.stop());
 }
 
+// 原生安卓 App 提供的录音桥(降噪管线在原生侧:VOICE_COMMUNICATION 音源 + 高通 + 噪声门)
+function nativeBridge() {
+  const bridge = window.AndroidBridge;
+  return bridge && typeof bridge.startRecording === 'function' && typeof bridge.stopRecording === 'function'
+    ? bridge : null;
+}
+
+function bytesFromBase64(base64) {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
 export function createRecorder({ onState, onRecording, onError }) {
   let current;
   let status = 'idle';
@@ -27,6 +41,25 @@ export function createRecorder({ onState, onRecording, onError }) {
 
   async function requestMic(session) {
     report('requesting');
+    const bridge = nativeBridge();
+    if (bridge) {
+      try {
+        if (session !== current) return;
+        if (!bridge.startRecording()) {
+          reset(session);
+          onError('无法启动麦克风，请检查是否已允许麦克风权限。');
+          return;
+        }
+        session.native = true;
+        session.started = performance.now();
+        report('recording');
+      } catch {
+        if (session !== current) return;
+        reset(session);
+        onError('无法启动麦克风，请重试。');
+      }
+      return;
+    }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
@@ -84,7 +117,7 @@ export function createRecorder({ onState, onRecording, onError }) {
     get busy() { return Boolean(current); },
     start(target) {
       if (current) return false;
-      if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+      if (!nativeBridge() && (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder)) {
         onError('请使用支持录音的浏览器，通过 HTTPS 或 localhost 打开。');
         return false;
       }
@@ -108,6 +141,33 @@ export function createRecorder({ onState, onRecording, onError }) {
       session.duration = (performance.now() - session.started) / 1000;
       session.discard = discard;
       report('stopping');
+      if (session.native) {
+        const bridge = nativeBridge();
+        window.__vpaNativeStopCallback = (ok, base64) => {
+          window.__vpaNativeStopCallback = undefined;
+          if (session !== current) return;
+          reset(session);
+          if (session.discard || !ok) return;
+          if (session.duration < .45) {
+            onError('这段太短，请按住再说一次。');
+            return;
+          }
+          try {
+            const blob = new Blob([bytesFromBase64(base64)], { type: 'audio/wav' });
+            onRecording({ ...session.target, blob, duration: session.duration, createdAt: Date.now() });
+          } catch {
+            onError('录音保存失败，请重试。');
+          }
+        };
+        try {
+          bridge.stopRecording(discard);
+        } catch {
+          window.__vpaNativeStopCallback = undefined;
+          reset(session);
+          if (!session.discard) onError('这次录音未保存，请重新录制。');
+        }
+        return;
+      }
       try {
         session.recorder.stop();
       } catch {
