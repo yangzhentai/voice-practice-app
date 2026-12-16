@@ -273,7 +273,7 @@ textarea { min-height: 85px; max-height: 40vh; resize: vertical; line-height: 1.
 .has-zcode-badge .toast { bottom: calc(121px + env(safe-area-inset-bottom)); }
 
 /* 原生安卓 App:底部手势区已由原生层 setSystemGestureExclusionRects 排除,按钮恢复贴近底部 */
-.native-app .dock { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+.native-app .dock { padding-bottom: calc(12px + var(--gesture-bottom, 32px) + env(safe-area-inset-bottom)); }
 
 @media (min-width: 680px) {
   body { background: #e7e7e7; }

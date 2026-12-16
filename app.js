@@ -811,7 +811,7 @@ window.__vpaNativeHold = (phase, x, y) => {
   } else if (recordInput?.kind === 'native') {
     if (phase === 'move') moveRecording(x, y);
     else if (phase === 'up') finishRecording(isDiscardSwipe(x, y));
-    else if (phase === 'cancel') finishRecording(false);
+    else if (phase === 'cancel') { finishRecording(false); showToast('录音被系统中断,已保存这段'); }
   }
 };
 
@@ -819,7 +819,15 @@ window.__vpaNativeHold = (phase, x, y) => {
 // 原生只在按钮区生效,弹窗/选择模式/首页时交还 WebView 正常处理
 function syncNativeHoldArea() {
   const bridge = window.AndroidBridge;
-  if (!bridge || typeof bridge.setHoldArea !== 'function') return;
+  if (!bridge) return;
+  // 安卓底部上滑「回桌面」是强制系统手势区,App 无法排除:用系统给的高度动态留出底部空间
+  if (typeof bridge.getGestureBottom === 'function') {
+    try {
+      const gb = Number(bridge.getGestureBottom()) || 0;
+      document.documentElement.style.setProperty('--gesture-bottom', `${gb}px`);
+    } catch { /* ignore */ }
+  }
+  if (typeof bridge.setHoldArea !== 'function') return;
   let active = false;
   let left = 0, top = 0, right = 0, bottom = 0;
   const controls = document.getElementById('record-controls');
@@ -833,6 +841,7 @@ function syncNativeHoldArea() {
   }
   bridge.setHoldArea(active, left, top, right, bottom);
 }
+window.addEventListener('resize', () => syncNativeHoldArea());
 new MutationObserver(() => syncNativeHoldArea()).observe(document.body, {
   subtree: true, attributes: true, attributeFilter: ['open', 'hidden'],
 });
