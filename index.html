@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f7f7f7">
+  <title>口播练习室</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" href="./icons/icon-192.png">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png">
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <main id="home" class="shell home">
+    <header class="app-bar">
+      <div class="nav-left"><button id="app-settings" class="nav-button" aria-haspopup="dialog">设置</button></div>
+      <h1>口播练习室</h1>
+      <div class="nav-right"><button id="new-project" class="nav-button" aria-label="新建项目"><span class="nav-plus" aria-hidden="true">+</span> 新建</button></div>
+    </header>
+    <div id="projects" class="project-list" aria-label="项目列表"><p class="list-status" role="status">正在读取项目…</p></div>
+    <p class="local-note">录音仅保存在此浏览器</p>
+  </main>
+
+  <main id="studio" class="shell studio" hidden>
+    <header class="app-bar">
+      <div class="nav-left"><button id="back-home" class="nav-button icon-button" aria-label="返回项目列表"><span class="chevron left" aria-hidden="true"></span></button></div>
+      <h1 id="project-title"></h1>
+      <div class="nav-right">
+        <button id="select-clips" class="nav-button" hidden>选择</button>
+        <button id="studio-menu" class="nav-button icon-button menu-icon" aria-label="项目操作" aria-haspopup="dialog">···</button>
+      </div>
+    </header>
+    <div id="studio-board" class="studio-board">
+      <section id="prompter" class="prompter" aria-label="提词稿">
+        <div id="prompter-progress" class="prompter-progress" aria-hidden="true" hidden><span></span></div>
+        <div class="prompter-body">
+          <div id="prompter-scroll" class="prompter-scroll" tabindex="-1" role="region" aria-label="提词稿，可上下滚动">
+            <p id="prompter-text" class="prompter-text" hidden></p>
+            <div id="prompter-empty" class="prompter-empty">
+              <p>按住说话，录下第一条语音。</p>
+              <button id="add-script" class="text-button">添加提词稿</button>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section id="clip-tray" class="clip-tray" aria-label="已保留的录音" hidden>
+        <div id="clips" class="clip-list"></div>
+      </section>
+      <div id="prompter-guide" class="prompter-guide" aria-hidden="true" hidden>长按空白处拖动稿件</div>
+      <button id="prompter-done" class="button secondary prompter-done" hidden>完成</button>
+      <div id="hold-feedback" class="hold-feedback" aria-hidden="true" hidden>
+        <div class="hold-wave"><i></i><i></i><i></i><i></i><i></i></div>
+        <span id="hold-elapsed"></span>
+        <strong id="hold-instruction"></strong>
+      </div>
+    </div>
+    <div class="dock">
+      <div class="dock-inner">
+        <div id="record-controls">
+          <button id="record" class="hold-button" aria-describedby="record-hint"><span id="record-label">按住说话</span></button>
+          <p id="record-hint" class="screen-reader" aria-live="polite">松手发送 · 上滑丢弃</p>
+        </div>
+        <div id="selection-controls" class="selection-controls" hidden>
+          <span id="selected-count">已选 0 条</span>
+          <button id="delete-selected" class="button secondary danger-text">删除</button>
+          <button id="export-clips" class="button primary">合并导出</button>
+        </div>
+        <div id="send-recovery" hidden>
+          <p class="dock-hint" role="status">这条语音未能保存</p>
+          <div class="recovery-actions">
+            <button id="discard-unsent" class="button secondary">丢弃</button>
+            <button id="retry-send" class="button primary">重试发送</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <dialog id="project-dialog" aria-labelledby="editor-title">
+    <form id="project-form">
+      <h2 id="editor-title">新建项目</h2>
+      <label class="field-label" for="project-name">项目名称</label>
+      <input id="project-name" type="text" maxlength="60" required placeholder="例如：新品介绍">
+      <details id="script-field" class="disclosure">
+        <summary>提词稿 <span>选填</span></summary>
+        <textarea id="project-script" rows="6" aria-label="提词稿" placeholder="把要念的稿子直接贴在这里。"></textarea>
+      </details>
+      <p id="editor-status" class="danger-text" role="status" hidden></p>
+      <div class="dialog-actions"><button type="button" data-close class="button secondary">取消</button><button id="save-project" class="button primary">保存</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="settings-dialog" aria-labelledby="settings-title">
+    <form id="settings-form">
+      <h2 id="settings-title">设置</h2>
+      <label class="field-label" for="default-export-gap">合并时的默认间隔</label>
+      <select id="default-export-gap"></select>
+      <p class="settings-note">适用于所有项目，每两条语音之间会插入这段静音。</p>
+      <p id="settings-status" class="danger-text" role="status" hidden></p>
+      <div class="dialog-actions">
+        <button type="button" data-close class="button secondary">取消</button>
+        <button class="button primary">保存</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="action-dialog" class="action-sheet" aria-labelledby="action-title">
+    <h2 id="action-title"></h2>
+    <div id="sheet-actions"></div>
+    <form method="dialog"><button class="sheet-action" value="cancel">取消</button></form>
+  </dialog>
+
+  <dialog id="confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-copy">
+    <form method="dialog">
+      <h2 id="confirm-title"></h2><p id="confirm-copy"></p>
+      <div class="dialog-actions"><button value="cancel" class="button secondary" autofocus>取消</button><button id="confirm-action" value="confirm" class="button danger">确认</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="export-dialog" aria-labelledby="export-title">
+    <form id="export-form">
+      <h2 id="export-title">合并导出</h2>
+      <p id="export-summary"></p>
+      <details id="export-settings" class="disclosure">
+        <summary>导出设置 <span id="export-gap-preview"></span></summary>
+        <div class="export-settings">
+        <label class="field-label">文件格式
+          <select id="export-format"><option value="mp3">MP3</option><option value="wav">WAV</option></select>
+        </label>
+        <label class="field-label">片段间停顿
+          <select id="export-gap"></select>
+        </label>
+        </div>
+      </details>
+      <p id="export-status" class="export-status" role="status" hidden></p>
+      <div id="export-prepare" class="dialog-actions"><button type="button" data-close class="button secondary">取消</button><button id="generate-export" class="button primary">生成音频</button></div>
+      <div id="export-finish" class="dialog-actions" hidden>
+        <button type="button" data-close class="button secondary">完成</button>
+        <button type="button" id="share-export" class="button secondary" hidden>分享</button>
+        <button type="button" id="download-export" class="button primary">下载文件</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>
