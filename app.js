@@ -259,6 +259,7 @@ function showHome() {
   $('#home').hidden = false;
   window.scrollTo(0, 0);
   loadOverview(version);
+  syncNativeHoldArea();
 }
 
 async function loadOverview(version) {
@@ -606,7 +607,7 @@ function renderSendStatus() {
   const feedback = $('#hold-feedback');
   feedback.hidden = state !== 'recording' && state !== 'cancel';
   feedback.dataset.state = state;
-  const touchRecording = recordInput?.kind === 'touch';
+  const touchRecording = recordInput?.kind === 'touch' || recordInput?.kind === 'native';
   $('#hold-instruction').textContent = state === 'cancel'
     ? (touchRecording ? '松手即可取消' : '已丢弃')
     : (touchRecording ? '上滑取消' : '上滑丢弃');
@@ -625,6 +626,7 @@ function renderSendStatus() {
     holdClock = undefined;
   }
   renderPrompterMode();
+  syncNativeHoldArea();
 }
 
 const recorder = createRecorder({
@@ -779,7 +781,7 @@ function finishRecording(discard = false) {
 const TOUCH_CANCEL_RISE = 120;
 
 function isDiscardSwipe(x, y) {
-  if (recordInput.kind === 'touch') {
+  if (recordInput.kind === 'touch' || recordInput.kind === 'native') {
     const up = recordInput.y - y;
     return up >= TOUCH_CANCEL_RISE && up >= Math.abs(x - recordInput.x) * 1.15;
   }
@@ -787,7 +789,7 @@ function isDiscardSwipe(x, y) {
 }
 
 function moveRecording(x, y) {
-  if (recordInput?.kind === 'touch') {
+  if (recordInput?.kind === 'touch' || recordInput?.kind === 'native') {
     const armed = isDiscardSwipe(x, y);
     if (armed !== cancelArmed) {
       cancelArmed = armed;
@@ -801,6 +803,39 @@ function moveRecording(x, y) {
   recorder.release(true);
   renderSendStatus();
 }
+
+// 原生层接通「按住说话」的触摸(Java 直接处理上下滑动,不经过 WebView 的手势识别,和微信一样)
+window.__vpaNativeHold = (phase, x, y) => {
+  if (phase === 'down') {
+    if (!recordInput) startRecording({ kind: 'native', id: 'native', x, y });
+  } else if (recordInput?.kind === 'native') {
+    if (phase === 'move') moveRecording(x, y);
+    else if (phase === 'up') finishRecording(isDiscardSwipe(x, y));
+    else if (phase === 'cancel') finishRecording(false);
+  }
+};
+
+// 告诉原生层「按住说话」按钮当前是否可点、在屏幕上的位置(CSS px);
+// 原生只在按钮区生效,弹窗/选择模式/首页时交还 WebView 正常处理
+function syncNativeHoldArea() {
+  const bridge = window.AndroidBridge;
+  if (!bridge || typeof bridge.setHoldArea !== 'function') return;
+  let active = false;
+  let left = 0, top = 0, right = 0, bottom = 0;
+  const controls = document.getElementById('record-controls');
+  const dialogOpen = Boolean(document.querySelector('dialog[open]'));
+  if (project && !document.getElementById('studio').hidden && controls && !controls.hidden && !dialogOpen && !selection) {
+    const r = holdButton.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) {
+      active = true;
+      left = r.left; top = r.top; right = r.right; bottom = r.bottom;
+    }
+  }
+  bridge.setHoldArea(active, left, top, right, bottom);
+}
+new MutationObserver(() => syncNativeHoldArea()).observe(document.body, {
+  subtree: true, attributes: true, attributeFilter: ['open', 'hidden'],
+});
 
 holdButton.addEventListener('pointerdown', event => {
   if (event.pointerType === 'touch' || !event.isPrimary || event.button !== 0) return;
@@ -880,7 +915,7 @@ document.addEventListener('visibilitychange', () => {
   finishRecording(false);
 });
 window.addEventListener('blur', () => {
-  if (recordInput?.kind === 'touch' && !document.hidden) return;
+  if ((recordInput?.kind === 'touch' || recordInput?.kind === 'native') && !document.hidden) return;
   endPrompterGesture();
   finishRecording(false);
 });
