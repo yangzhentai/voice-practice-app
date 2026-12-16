@@ -18,6 +18,10 @@
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 [hidden] { display: none !important; }
 body { margin: 0; background: var(--background); color: var(--ink); }
+/* 全局禁止文本选择:Android WebView 长按有可选文本时会进入文本选择并发出 touchcancel,掐断「按住说话」。
+   输入框/文本域保持可正常选择编辑 */
+html, body { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+input, textarea { user-select: text; -webkit-user-select: text; }
 button, input, textarea, select { font: inherit; }
 button, summary { cursor: pointer; }
 button:disabled { opacity: .48; cursor: default; }

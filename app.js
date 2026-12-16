@@ -11,6 +11,10 @@ new MutationObserver(syncBadgeSpace).observe(document.body, { childList: true })
 // 原生安卓 App(WebView)里:系统手势区已由原生层排除,底部按钮无需额外抬高;录音走原生降噪管线。
 if (window.AndroidBridge) document.documentElement.classList.add('native-app');
 
+// Android WebView 长按会因文本选择触发 touchcancel(掐断按住说话),全局拦截选择与长按菜单事件
+document.addEventListener('selectstart', event => event.preventDefault());
+document.addEventListener('contextmenu', event => event.preventDefault());
+
 const $ = selector => document.querySelector(selector);
 const holdButton = $('#record');
 const projectDialog = $('#project-dialog');
