@@ -123,6 +123,23 @@ function base64ToBlob(base64, type) {
   return new Blob([bytes], { type: type || 'application/octet-stream' });
 }
 
+// 下载/保存文件:在安卓 App(WebView)里通过原生桥接保存到「下载」文件夹,浏览器里用常规下载。
+async function downloadBlob(blob, name) {
+  const bridge = window.AndroidBridge;
+  if (bridge && typeof bridge.saveFile === 'function') {
+    bridge.saveFile(name, await blobToBase64(blob), blob.type || 'application/octet-stream');
+    return;
+  }
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+
 async function exportBackup() {
   try {
     const { projects: projectList, recordings: clipList } = await getAllData();
@@ -148,13 +165,7 @@ async function exportBackup() {
     const now = new Date();
     const pad = n => String(n).padStart(2, '0');
     const name = `口播练习室-备份-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}.txt`;
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(blob);
-    link.download = name;
-    document.body.append(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+    await downloadBlob(blob, name);
     showToast(`已导出 ${projectList.length} 个项目 · ${recordings.length} 条录音`);
   } catch (error) {
     showError(error, '导出失败，请重试。');
@@ -1104,16 +1115,9 @@ $('#export-form').addEventListener('submit', async event => {
     $('#export-gap').disabled = false;
   }
 });
-$('#download-export').addEventListener('click', () => {
+$('#download-export').addEventListener('click', async () => {
   if (!readyExport) return;
-  const url = URL.createObjectURL(readyExport);
-  const link = element('a');
-  link.href = url;
-  link.download = readyExport.name;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 30000);
+  await downloadBlob(readyExport, readyExport.name);
 });
 $('#share-export').addEventListener('click', async () => {
   if (!readyExport) return;
