@@ -89,6 +89,16 @@ for (const selector of ['#default-export-gap', '#export-gap']) {
 $('#app-settings').addEventListener('click', () => {
   $('#default-export-gap').value = readExportGap();
   $('#settings-status').hidden = true;
+  const versionEl = $('#app-version');
+  const bridge = window.AndroidBridge;
+  if (bridge && typeof bridge.getVersion === 'function') {
+    try {
+      versionEl.textContent = `安卓 App 版本 ${bridge.getVersion()}`;
+      versionEl.hidden = false;
+    } catch { versionEl.hidden = true; }
+  } else {
+    versionEl.hidden = true;
+  }
   settingsDialog.showModal();
 });
 $('#settings-form').addEventListener('submit', event => {
