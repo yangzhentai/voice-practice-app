@@ -112,6 +112,15 @@ $('#app-settings').addEventListener('click', () => {
   } else {
     diagEl.hidden = true;
   }
+  const endEl = $('#app-end-diag');
+  let lastEnd = '';
+  try { lastEnd = localStorage.getItem('vpa-last-end') || ''; } catch { /* ignore */ }
+  if (lastEnd) {
+    endEl.textContent = `上次录音结束:${lastEnd}`;
+    endEl.hidden = false;
+  } else {
+    endEl.hidden = true;
+  }
   settingsDialog.showModal();
 });
 $('#settings-form').addEventListener('submit', event => {
@@ -256,6 +265,16 @@ function diagInterrupt(message) {
   showToast(message);
 }
 window.__vpaDiag = diagInterrupt;
+
+// 每次录音结束都记一条(不弹 toast):结束方式 + 保存/取消 + 按住时长,设置页可见
+function diagNote(message) {
+  try {
+    const now = new Date();
+    const pad = n => String(n).padStart(2, '0');
+    const stamp = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+    localStorage.setItem('vpa-last-end', `${stamp} ${message}`);
+  } catch { /* ignore */ }
+}
 
 function showError(error, fallback) {
   console.error(error);
@@ -606,6 +625,7 @@ let cancelArmed = false;
 // 原生录音的"松手回接窗口":UP 之后极短时间内又按回来(触摸闪断/手抖误报UP),视为同一段继续录
 let nativeReleaseTimer;
 let nativeReleasePoint = null;
+let recordStartedAt = 0;
 let holdClock;
 
 function renderSendStatus() {
@@ -777,12 +797,15 @@ function startRecording(input) {
   if (prompterView) setPrompterView(false, false);
   stopPlayback();
   recordInput = input;
-  if (recorder.start({ projectId: project.id })) return true;
+  if (recorder.start({ projectId: project.id })) {
+    recordStartedAt = performance.now();
+    return true;
+  }
   recordInput = undefined;
   return false;
 }
 
-function finishRecording(discard = false) {
+function finishRecording(discard = false, reason = '') {
   const input = recordInput;
   if (!input) return;
   if (nativeReleaseTimer) {
@@ -793,6 +816,10 @@ function finishRecording(discard = false) {
   recordInput = undefined;
   const cancelled = discard || cancelArmed;
   cancelArmed = false;
+  if (reason) {
+    const secs = recordStartedAt ? ((performance.now() - recordStartedAt) / 1000).toFixed(1) : '?';
+    diagNote(`${reason} → ${cancelled ? '取消' : '保存'} · 按住 ${secs}s`);
+  }
   recorder.release(cancelled);
   renderSendStatus();
   if (input.kind === 'pointer' && holdButton.hasPointerCapture(input.id)) holdButton.releasePointerCapture(input.id);
@@ -850,14 +877,14 @@ window.__vpaNativeHold = (phase, x, y) => {
         nativeReleaseTimer = undefined;
         const point = nativeReleasePoint;
         nativeReleasePoint = null;
-        if (recordInput?.kind === 'native') finishRecording(isDiscardSwipe(point.x, point.y));
+        if (recordInput?.kind === 'native') finishRecording(isDiscardSwipe(point.x, point.y), '原生松手(UP)');
       }, 350);
     } else if (phase === 'cancel') {
       clearTimeout(nativeReleaseTimer);
       nativeReleaseTimer = undefined;
       nativeReleasePoint = null;
       diagInterrupt('系统取消触摸(ACTION_CANCEL)');
-      finishRecording(false);
+      finishRecording(false, 'ACTION_CANCEL');
     }
   }
 };
@@ -906,7 +933,7 @@ window.addEventListener('pointermove', event => {
 });
 window.addEventListener('pointerup', event => {
   if (recordInput?.kind === 'pointer' && recordInput.id === event.pointerId) {
-    finishRecording(isDiscardSwipe(event.clientX, event.clientY));
+    finishRecording(isDiscardSwipe(event.clientX, event.clientY), '鼠标松手');
   }
 });
 for (const type of ['pointercancel', 'lostpointercapture']) {
@@ -929,7 +956,7 @@ holdButton.addEventListener('touchstart', event => {
   const touch = event.changedTouches[0];
   // 上一次触摸没有收到结束事件(例如被系统手势打断)时,先把那一段保存下来
   if (recordInput?.kind === 'touch' && (recordingTouch(event) || !recordingFingerIsHeld(event))) {
-    finishRecording(false);
+    finishRecording(false, '新触摸按下(上一段未结束)');
   }
   if (!touch || !startRecording({ kind: 'touch', id: touch.identifier, x: touch.clientX, y: touch.clientY })) return;
   if (event.cancelable) event.preventDefault();
@@ -945,7 +972,7 @@ for (const type of ['touchend', 'touchcancel']) {
     if (recordInput?.kind !== 'touch' || recordingFingerIsHeld(event)) return;
     const touch = recordingTouch(event);
     // 系统中断(touchcancel)时不要丢弃录音:和正常松手一样保存(除非手指在取消区)
-    finishRecording(touch ? isDiscardSwipe(touch.clientX, touch.clientY) : false);
+    finishRecording(touch ? isDiscardSwipe(touch.clientX, touch.clientY) : false, '触摸松手');
   }, { capture: true, passive: true });
 }
 
@@ -956,7 +983,7 @@ holdButton.addEventListener('keydown', event => {
   if (!event.repeat) startRecording({ kind: 'keyboard', id: event.key });
 });
 document.addEventListener('keyup', event => {
-  if (recordInput?.kind === 'keyboard' && event.key === recordInput.id) finishRecording();
+  if (recordInput?.kind === 'keyboard' && event.key === recordInput.id) finishRecording(false, '键盘松手');
 });
 document.addEventListener('keydown', event => {
   if (event.key !== 'Escape') return;
@@ -969,13 +996,13 @@ document.addEventListener('visibilitychange', () => {
   if (recordInput) diagInterrupt('页面被隐藏(visibilitychange)');
   endPrompterGesture();
   // 切到后台/被系统打断时,把已经录到的这一段保存下来,而不是丢弃
-  finishRecording(false);
+  finishRecording(false, '页面隐藏(visibilitychange)');
 });
 window.addEventListener('blur', () => {
   if ((recordInput?.kind === 'touch' || recordInput?.kind === 'native') && !document.hidden) return;
   if (recordInput) diagInterrupt('窗口失焦(blur)');
   endPrompterGesture();
-  finishRecording(false);
+  finishRecording(false, '窗口失焦(blur)');
 });
 
 async function sendRecording() {
@@ -1113,7 +1140,7 @@ $('#project-form').addEventListener('submit', async event => {
 
 $('#back-home').addEventListener('click', async () => {
   if (recordingCommit || microphoneState === 'stopping' || navigating) return;
-  if (recorder.busy) finishRecording(true);
+  if (recorder.busy) finishRecording(true, '点击返回按钮');
   navigating = true;
   try {
     if (unsentRecording && !await confirm('丢弃这条语音？', '这条语音还没有保存，返回后会丢弃。', '丢弃并返回')) return;
