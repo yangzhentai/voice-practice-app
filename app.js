@@ -147,7 +147,7 @@ async function exportBackup() {
     const blob = new Blob([JSON.stringify(backup)], { type: 'application/json' });
     const now = new Date();
     const pad = n => String(n).padStart(2, '0');
-    const name = `口播练习室-备份-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}.json`;
+    const name = `口播练习室-备份-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}.txt`;
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
     link.download = name;
