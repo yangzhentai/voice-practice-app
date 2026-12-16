@@ -1,5 +1,5 @@
 import { getOverview, getProject, saveProject, removeProject, saveRecording, removeRecordings, getAllData, importBackup } from './storage.js';
-import { createRecorder, exportAudio } from './audio.js';
+import { createRecorder, exportAudio, playSendSound } from './audio.js';
 
 // 平台会在页面右下角注入悬浮徽章;检测到后给底部控件留出空间,避免误触。
 function syncBadgeSpace() {
@@ -102,6 +102,15 @@ $('#app-settings').addEventListener('click', () => {
     } catch { versionEl.hidden = true; }
   } else {
     versionEl.hidden = true;
+  }
+  const diagEl = $('#app-diag');
+  let lastInterrupt = '';
+  try { lastInterrupt = localStorage.getItem('vpa-last-interrupt') || ''; } catch { /* ignore */ }
+  if (lastInterrupt) {
+    diagEl.textContent = `上次录音中断:${lastInterrupt}`;
+    diagEl.hidden = false;
+  } else {
+    diagEl.hidden = true;
   }
   settingsDialog.showModal();
 });
@@ -235,6 +244,18 @@ function showToast(message) {
   toast.hidden = false;
   toastTimer = setTimeout(() => { toast.hidden = true; }, 3000);
 }
+
+// 录音中断诊断:记录最近一次导致录音被强制结束的原因(设置页可见),便于排查
+function diagInterrupt(message) {
+  try {
+    const now = new Date();
+    const pad = n => String(n).padStart(2, '0');
+    const stamp = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+    localStorage.setItem('vpa-last-interrupt', `${stamp} ${message}`);
+  } catch { /* ignore */ }
+  showToast(message);
+}
+window.__vpaDiag = diagInterrupt;
 
 function showError(error, fallback) {
   console.error(error);
@@ -581,7 +602,6 @@ audio.addEventListener('ended', stopPlayback);
 
 let microphoneState = 'idle';
 let recordInput;
-let swipeDiscarded = false;
 let cancelArmed = false;
 let holdClock;
 
@@ -590,12 +610,12 @@ function renderSendStatus() {
   $('#record-controls').hidden = recovery || Boolean(selection);
   $('#send-recovery').hidden = !recovery;
   $('#selection-controls').hidden = !selection;
-  const state = (swipeDiscarded || cancelArmed) ? 'cancel' : recordingCommit ? 'stopping' : microphoneState;
+  const state = cancelArmed ? 'cancel' : recordingCommit ? 'stopping' : microphoneState;
   const labels = {
-    idle: ['按住说话', '松手发送 · 上滑丢弃'],
-    pressing: ['按住说话', '松手发送 · 上滑丢弃'],
+    idle: ['按住说话', '松手发送 · 滑出圆弧取消'],
+    pressing: ['按住说话', '松手发送 · 滑出圆弧取消'],
     requesting: ['正在启用麦克风', '首次授权后可以重新按住录音'],
-    recording: ['松手发送', '上滑 120px 松手可取消'],
+    recording: ['松手发送', '手指滑出底部圆弧松手可取消'],
     cancel: ['松手取消', '手指在取消区，松手将丢弃这条语音'],
     stopping: ['正在发送…', '正在保存到当前项目'],
   };
@@ -607,14 +627,8 @@ function renderSendStatus() {
   const feedback = $('#hold-feedback');
   feedback.hidden = state !== 'recording' && state !== 'cancel';
   feedback.dataset.state = state;
-  const touchRecording = recordInput?.kind === 'touch' || recordInput?.kind === 'native';
-  $('#hold-instruction').textContent = state === 'cancel'
-    ? (touchRecording ? '松手即可取消' : '已丢弃')
-    : (touchRecording ? '上滑取消' : '上滑丢弃');
-  const cancelZone = $('#cancel-zone');
-  cancelZone.hidden = !(touchRecording && (state === 'recording' || state === 'cancel'));
-  cancelZone.classList.toggle('active', state === 'cancel');
-  cancelZone.textContent = state === 'cancel' ? '松手即可取消' : '↑ 上滑即可取消';
+  $('#hold-instruction').textContent = state === 'cancel' ? '松手 取消' : '松手 发送语音';
+  $('#hold-dome-label').textContent = state === 'cancel' ? '松手即可取消' : '手指滑出圆弧 松手取消';
   $('#hold-elapsed').hidden = state !== 'recording';
   if (state === 'recording' && !holdClock) {
     const start = performance.now();
@@ -769,39 +783,41 @@ function finishRecording(discard = false) {
   const input = recordInput;
   if (!input) return;
   recordInput = undefined;
-  const cancelled = discard || swipeDiscarded || cancelArmed;
-  swipeDiscarded = false;
+  const cancelled = discard || cancelArmed;
   cancelArmed = false;
   recorder.release(cancelled);
   renderSendStatus();
   if (input.kind === 'pointer' && holdButton.hasPointerCapture(input.id)) holdButton.releasePointerCapture(input.id);
 }
 
-// 触摸上滑取消阈值:从按下位置算,上滑超过该距离(且方向足够"竖直")才进入取消状态,松手才真正取消
-const TOUCH_CANCEL_RISE = 120;
+// 底部圆弧取消区:手指在圆弧内 = 正常录音,滑出圆弧(越过弧线) = 进入取消状态,松手才真正取消。
+// 几何与 CSS .hold-dome 一致:170vw 宽、22vh 高的椭圆顶。
+const DOME_WIDTH_RATIO = 1.7;
+const DOME_HEIGHT_RATIO = 0.22;
+
+function domeBoundaryY(x) {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  const rx = w * DOME_WIDTH_RATIO / 2;
+  const ry = h * DOME_HEIGHT_RATIO;
+  const dx = (x - w / 2) / rx;
+  const k = Math.max(0, 1 - dx * dx);
+  return h - ry * Math.sqrt(k);
+}
 
 function isDiscardSwipe(x, y) {
-  if (recordInput.kind === 'touch' || recordInput.kind === 'native') {
-    const up = recordInput.y - y;
-    return up >= TOUCH_CANCEL_RISE && up >= Math.abs(x - recordInput.x) * 1.15;
-  }
-  return recordInput.y - y >= 54;
+  if (typeof x !== 'number' || typeof y !== 'number') return false;
+  return y < domeBoundaryY(x);
 }
 
 function moveRecording(x, y) {
-  if (recordInput?.kind === 'touch' || recordInput?.kind === 'native') {
-    const armed = isDiscardSwipe(x, y);
-    if (armed !== cancelArmed) {
-      cancelArmed = armed;
-      if (armed && navigator.vibrate) navigator.vibrate(15);
-      renderSendStatus();
-    }
-    return;
+  if (!recordInput) return;
+  const armed = isDiscardSwipe(x, y);
+  if (armed !== cancelArmed) {
+    cancelArmed = armed;
+    if (armed && navigator.vibrate) navigator.vibrate(15);
+    renderSendStatus();
   }
-  if (swipeDiscarded || !isDiscardSwipe(x, y)) return;
-  swipeDiscarded = true;
-  recorder.release(true);
-  renderSendStatus();
 }
 
 // 原生层接通「按住说话」的触摸(Java 直接处理上下滑动,不经过 WebView 的手势识别,和微信一样)
@@ -811,7 +827,7 @@ window.__vpaNativeHold = (phase, x, y) => {
   } else if (recordInput?.kind === 'native') {
     if (phase === 'move') moveRecording(x, y);
     else if (phase === 'up') finishRecording(isDiscardSwipe(x, y));
-    else if (phase === 'cancel') { finishRecording(false); showToast('录音被系统中断,已保存这段'); }
+    else if (phase === 'cancel') { diagInterrupt('系统取消触摸(ACTION_CANCEL)'); finishRecording(false); }
   }
 };
 
@@ -849,7 +865,7 @@ new MutationObserver(() => syncNativeHoldArea()).observe(document.body, {
 holdButton.addEventListener('pointerdown', event => {
   if (event.pointerType === 'touch' || !event.isPrimary || event.button !== 0) return;
   event.preventDefault();
-  if (!startRecording({ kind: 'pointer', id: event.pointerId, y: event.clientY })) return;
+  if (!startRecording({ kind: 'pointer', id: event.pointerId, x: event.clientX, y: event.clientY })) return;
   holdButton.setPointerCapture(event.pointerId);
 });
 window.addEventListener('pointermove', event => {
@@ -919,12 +935,14 @@ document.addEventListener('keydown', event => {
 });
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) return;
+  if (recordInput) diagInterrupt('页面被隐藏(visibilitychange)');
   endPrompterGesture();
   // 切到后台/被系统打断时,把已经录到的这一段保存下来,而不是丢弃
   finishRecording(false);
 });
 window.addEventListener('blur', () => {
   if ((recordInput?.kind === 'touch' || recordInput?.kind === 'native') && !document.hidden) return;
+  if (recordInput) diagInterrupt('窗口失焦(blur)');
   endPrompterGesture();
   finishRecording(false);
 });
@@ -938,6 +956,7 @@ async function sendRecording() {
     await saveRecording(saved);
     unsentRecording = undefined;
     navigator.storage?.persist?.().catch(() => {});
+    playSendSound();
     if (await refreshProject(saved.projectId)) {
       renderStudio();
       scrollToLatestClip();

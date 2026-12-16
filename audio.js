@@ -288,3 +288,39 @@ export async function exportAudio(recordings, format, gapSeconds, onProgress) {
   }
   return { blob: new Blob([wavHeader(length), ...pieces], { type: 'audio/wav' }), format };
 }
+
+let sendSoundCtx;
+
+// 语音保存后的「咻」声(参考微信发送语音的音效):带通噪声快速上扫,约 0.26s
+export function playSendSound() {
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    if (!sendSoundCtx) sendSoundCtx = new Ctx();
+    if (sendSoundCtx.state === 'suspended') sendSoundCtx.resume().catch(() => {});
+    const ctx = sendSoundCtx;
+    const duration = 0.26;
+    const rate = ctx.sampleRate;
+    const length = Math.max(1, Math.floor(rate * duration));
+    const buffer = ctx.createBuffer(1, length, rate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < length; i += 1) data[i] = Math.random() * 2 - 1;
+    const now = ctx.currentTime + 0.01;
+    const noise = ctx.createBufferSource();
+    noise.buffer = buffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.Q.value = 1.4;
+    filter.frequency.setValueAtTime(480, now);
+    filter.frequency.exponentialRampToValueAtTime(4200, now + duration * 0.85);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.55, now + 0.055);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    noise.start(now);
+    noise.stop(now + duration + 0.02);
+  } catch { /* 音效失败不影响保存 */ }
+}

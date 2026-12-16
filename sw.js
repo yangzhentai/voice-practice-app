@@ -1,4 +1,4 @@
-const shellCache = 'vpa-shell-v25';
+const shellCache = 'vpa-shell-v26';
 const shellFiles = [
   './index.html', './styles.css', './app.js', './storage.js', './audio.js',
   './lame.min.js',

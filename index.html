@@ -49,11 +49,14 @@
       </section>
       <div id="prompter-guide" class="prompter-guide" aria-hidden="true" hidden>长按空白处拖动稿件</div>
       <button id="prompter-done" class="button secondary prompter-done" hidden>完成</button>
-      <div id="cancel-zone" class="cancel-zone" aria-hidden="true" hidden>↑ 滑到屏幕顶部松手取消</div>
       <div id="hold-feedback" class="hold-feedback" aria-hidden="true" hidden>
-        <div class="hold-wave"><i></i><i></i><i></i><i></i><i></i></div>
-        <span id="hold-elapsed"></span>
+        <div class="hold-bubble">
+          <div class="hold-wave"><i></i><i></i><i></i><i></i><i></i></div>
+          <span id="hold-elapsed"></span>
+        </div>
         <strong id="hold-instruction"></strong>
+        <div class="hold-dome" aria-hidden="true"></div>
+        <div id="hold-dome-label" class="hold-dome-label" aria-hidden="true"></div>
       </div>
     </div>
     <div class="dock">
@@ -108,6 +111,7 @@
         </div>
       </div>
       <p id="app-version" class="settings-note" hidden></p>
+      <p id="app-diag" class="settings-note" hidden></p>
       <p id="settings-status" class="danger-text" role="status" hidden></p>
       <div class="dialog-actions">
         <button type="button" data-close class="button secondary">取消</button>

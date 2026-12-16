@@ -182,48 +182,98 @@ h1, h2, p { margin: 0; }
 .hold-button[data-state="pressing"], .hold-button[data-state="recording"], .hold-button[data-state="requesting"] { background: #d8d8d8; }
 .hold-button[data-state="cancel"] { color: #7c2824; background: #f1e1df; }
 .hold-button[data-state="stopping"] { color: var(--muted); }
+/* 按住说话时的全屏反馈:压暗 + 微信式绿气泡 + 底部圆弧(手指滑出圆弧=取消) */
 .hold-feedback {
-  position: absolute;
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0 16px;
+  color: #fff;
+  /* 不做全屏压暗:按住时还要看台词,只显示底部圆弧 */
+  background: transparent;
+  overflow: hidden;
+  pointer-events: none;
+}
+.hold-bubble {
+  position: relative;
   z-index: 2;
-  inset: 50% auto auto 50%;
-  transform: translate(-50%, -50%);
   display: grid;
   place-items: center;
-  gap: 8px;
+  gap: 6px;
   min-width: 150px;
-  padding: 15px 16px;
-  border-radius: 13px;
-  color: white;
-  background: #272727ed;
-  box-shadow: 0 4px 13px #0003;
-  pointer-events: none;
+  padding: 16px 22px;
+  border-radius: 14px;
+  background: #93e066;
+  color: #1c4413;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .28);
 }
-.has-script .hold-feedback { inset: auto auto 19px 50%; transform: translateX(-50%); }
-.hold-feedback[data-state="cancel"] { background: #833d39; }
-.hold-feedback[data-state="cancel"] .hold-wave { display: none; }
-.cancel-zone {
-  position: fixed;
-  z-index: 8;
-  top: calc(env(safe-area-inset-top, 0px) + 11px);
+.hold-bubble::after {
+  content: "";
+  position: absolute;
   left: 50%;
+  bottom: -8px;
   transform: translateX(-50%);
-  max-width: calc(100vw - 24px);
-  padding: 6px 14px;
-  border-radius: 16px;
-  background: #252525d9;
-  color: #fff;
-  font-size: 12.5px;
-  font-weight: 600;
-  white-space: nowrap;
-  pointer-events: none;
+  border: 9px solid transparent;
+  border-bottom: 0;
+  border-top-color: #93e066;
 }
-.cancel-zone.active { background: #a8302c; }
-.hold-feedback strong, #hold-elapsed { font-size: 13px; white-space: nowrap; }
-#hold-elapsed { font-variant-numeric: tabular-nums; }
-.hold-wave { height: 25px; display: flex; align-items: center; gap: 4px; color: #b7efbd; }
+.hold-wave { height: 22px; display: flex; align-items: center; gap: 4px; color: #1c4413; }
 .hold-wave i { width: 3px; height: 11px; }
 .hold-wave i:nth-child(2n) { height: 17px; }
-.hold-wave i:nth-child(3) { height: 24px; }
+.hold-wave i:nth-child(3) { height: 22px; }
+#hold-elapsed { font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.hold-feedback strong {
+  position: relative;
+  z-index: 2;
+  margin-top: 20px;
+  padding: 4px 14px;
+  border-radius: 14px;
+  background: rgba(0, 0, 0, .45);
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+/* 底部圆弧:170vw 宽、22vh 高的椭圆顶;几何需与 JS domeBoundaryY() 保持一致 */
+.hold-dome {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 170vw;
+  height: 22vh;
+  transform: translateX(-50%);
+  border-radius: 50% 50% 0 0 / 100% 100% 0 0;
+  background: rgba(0, 0, 0, .18);
+  border-top: 2px solid rgba(0, 0, 0, .40);
+  box-shadow: 0 -8px 22px rgba(0, 0, 0, .14);
+  z-index: 1;
+}
+.hold-dome-label {
+  position: absolute;
+  left: 50%;
+  bottom: calc(2.6vh + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: 2;
+  padding: 4px 12px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, .40);
+  color: #fff;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.hold-feedback[data-state="cancel"] .hold-bubble { background: #e4574b; color: #fff; }
+.hold-feedback[data-state="cancel"] .hold-bubble::after { border-top-color: #e4574b; }
+.hold-feedback[data-state="cancel"] .hold-wave { color: #fff; }
+.hold-feedback[data-state="cancel"] .hold-dome {
+  background: rgba(200, 60, 50, .28);
+  border-top-color: rgba(165, 45, 35, .85);
+}
+.hold-feedback[data-state="cancel"] .hold-dome-label { background: #b8362c; font-weight: 600; }
+/* 有提词稿时:气泡贴到圆弧上方,把上半屏留给台词 */
+.has-script .hold-feedback { justify-content: flex-end; padding-bottom: calc(22vh + 22px); }
 .selection-controls { display: flex; align-items: center; gap: 8px; }
 #selected-count { flex: 1; color: var(--muted); font-size: 13px; white-space: nowrap; }
 .dock-hint { color: var(--muted); text-align: center; font-size: 13px; }
