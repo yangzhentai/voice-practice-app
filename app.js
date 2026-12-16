@@ -580,7 +580,7 @@ function renderSendStatus() {
     idle: ['按住说话', '松手发送 · 上滑丢弃'],
     pressing: ['按住说话', '松手发送 · 上滑丢弃'],
     requesting: ['正在启用麦克风', '首次授权后可以重新按住录音'],
-    recording: ['松手发送', '滑到屏幕顶部松手可取消'],
+    recording: ['松手发送', '上滑 120px 松手可取消'],
     cancel: ['松手取消', '手指在取消区，松手将丢弃这条语音'],
     stopping: ['正在发送…', '正在保存到当前项目'],
   };
@@ -595,11 +595,11 @@ function renderSendStatus() {
   const touchRecording = recordInput?.kind === 'touch';
   $('#hold-instruction').textContent = state === 'cancel'
     ? (touchRecording ? '松手即可取消' : '已丢弃')
-    : (touchRecording ? '滑到顶部取消' : '上滑丢弃');
+    : (touchRecording ? '上滑取消' : '上滑丢弃');
   const cancelZone = $('#cancel-zone');
   cancelZone.hidden = !(touchRecording && (state === 'recording' || state === 'cancel'));
   cancelZone.classList.toggle('active', state === 'cancel');
-  cancelZone.textContent = state === 'cancel' ? '松手即可取消' : '↑ 滑到屏幕顶部松手取消';
+  cancelZone.textContent = state === 'cancel' ? '松手即可取消' : '↑ 上滑即可取消';
   $('#hold-elapsed').hidden = state !== 'recording';
   if (state === 'recording' && !holdClock) {
     const start = performance.now();
@@ -761,13 +761,14 @@ function finishRecording(discard = false) {
   if (input.kind === 'pointer' && holdButton.hasPointerCapture(input.id)) holdButton.releasePointerCapture(input.id);
 }
 
-function cancelZoneBottom() {
-  const board = studioBoard.getBoundingClientRect();
-  return board.top + Math.min(260, Math.max(120, board.height * 0.30));
-}
+// 触摸上滑取消阈值:从按下位置算,上滑超过该距离(且方向足够"竖直")才进入取消状态,松手才真正取消
+const TOUCH_CANCEL_RISE = 120;
 
 function isDiscardSwipe(x, y) {
-  if (recordInput.kind === 'touch') return y <= cancelZoneBottom();
+  if (recordInput.kind === 'touch') {
+    const up = recordInput.y - y;
+    return up >= TOUCH_CANCEL_RISE && up >= Math.abs(x - recordInput.x) * 1.15;
+  }
   return recordInput.y - y >= 54;
 }
 
