@@ -49,6 +49,7 @@
       </section>
       <div id="prompter-guide" class="prompter-guide" aria-hidden="true" hidden>长按空白处拖动稿件</div>
       <button id="prompter-done" class="button secondary prompter-done" hidden>完成</button>
+      <div id="cancel-zone" class="cancel-zone" aria-hidden="true" hidden>↑ 滑到屏幕顶部松手取消</div>
       <div id="hold-feedback" class="hold-feedback" aria-hidden="true" hidden>
         <div class="hold-wave"><i></i><i></i><i></i><i></i><i></i></div>
         <span id="hold-elapsed"></span>
@@ -103,7 +104,7 @@
         <div class="backup-actions">
           <button type="button" id="backup-export" class="button secondary">导出全部数据</button>
           <button type="button" id="backup-import" class="button secondary">导入备份</button>
-          <input type="file" id="backup-file" hidden>
+          <input type="file" id="backup-file" accept=".txt,text/plain" hidden>
         </div>
       </div>
       <p id="settings-status" class="danger-text" role="status" hidden></p>

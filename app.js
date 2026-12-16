@@ -144,7 +144,7 @@ async function exportBackup() {
       projects: projectList,
       recordings,
     };
-    const blob = new Blob([JSON.stringify(backup)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify(backup)], { type: 'text/plain;charset=utf-8' });
     const now = new Date();
     const pad = n => String(n).padStart(2, '0');
     const name = `口播练习室-备份-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}.txt`;
@@ -553,6 +553,7 @@ audio.addEventListener('ended', stopPlayback);
 let microphoneState = 'idle';
 let recordInput;
 let swipeDiscarded = false;
+let cancelArmed = false;
 let holdClock;
 
 function renderSendStatus() {
@@ -560,13 +561,13 @@ function renderSendStatus() {
   $('#record-controls').hidden = recovery || Boolean(selection);
   $('#send-recovery').hidden = !recovery;
   $('#selection-controls').hidden = !selection;
-  const state = swipeDiscarded ? 'cancel' : recordingCommit ? 'stopping' : microphoneState;
+  const state = (swipeDiscarded || cancelArmed) ? 'cancel' : recordingCommit ? 'stopping' : microphoneState;
   const labels = {
     idle: ['按住说话', '松手发送 · 上滑丢弃'],
     pressing: ['按住说话', '松手发送 · 上滑丢弃'],
     requesting: ['正在启用麦克风', '首次授权后可以重新按住录音'],
-    recording: ['松手发送', '上滑丢弃'],
-    cancel: ['松手返回', '这条语音已丢弃'],
+    recording: ['松手发送', '滑到屏幕顶部松手可取消'],
+    cancel: ['松手取消', '手指在取消区，松手将丢弃这条语音'],
     stopping: ['正在发送…', '正在保存到当前项目'],
   };
   const [label, hint] = labels[state];
@@ -577,7 +578,14 @@ function renderSendStatus() {
   const feedback = $('#hold-feedback');
   feedback.hidden = state !== 'recording' && state !== 'cancel';
   feedback.dataset.state = state;
-  $('#hold-instruction').textContent = state === 'cancel' ? '已丢弃' : '上滑丢弃';
+  const touchRecording = recordInput?.kind === 'touch';
+  $('#hold-instruction').textContent = state === 'cancel'
+    ? (touchRecording ? '松手即可取消' : '已丢弃')
+    : (touchRecording ? '滑到顶部取消' : '上滑丢弃');
+  const cancelZone = $('#cancel-zone');
+  cancelZone.hidden = !(touchRecording && (state === 'recording' || state === 'cancel'));
+  cancelZone.classList.toggle('active', state === 'cancel');
+  cancelZone.textContent = state === 'cancel' ? '松手即可取消' : '↑ 滑到屏幕顶部松手取消';
   $('#hold-elapsed').hidden = state !== 'recording';
   if (state === 'recording' && !holdClock) {
     const start = performance.now();
@@ -731,21 +739,34 @@ function finishRecording(discard = false) {
   const input = recordInput;
   if (!input) return;
   recordInput = undefined;
-  const cancelled = discard || swipeDiscarded;
+  const cancelled = discard || swipeDiscarded || cancelArmed;
   swipeDiscarded = false;
+  cancelArmed = false;
   recorder.release(cancelled);
   renderSendStatus();
   if (input.kind === 'pointer' && holdButton.hasPointerCapture(input.id)) holdButton.releasePointerCapture(input.id);
 }
 
+function cancelZoneBottom() {
+  const board = studioBoard.getBoundingClientRect();
+  return board.top + Math.min(260, Math.max(120, board.height * 0.30));
+}
+
 function isDiscardSwipe(x, y) {
-  const up = recordInput.y - y;
-  return recordInput.kind === 'touch'
-    ? up >= 120 && up >= Math.abs(x - recordInput.x) * 1.15
-    : up >= 54;
+  if (recordInput.kind === 'touch') return y <= cancelZoneBottom();
+  return recordInput.y - y >= 54;
 }
 
 function moveRecording(x, y) {
+  if (recordInput?.kind === 'touch') {
+    const armed = isDiscardSwipe(x, y);
+    if (armed !== cancelArmed) {
+      cancelArmed = armed;
+      if (armed && navigator.vibrate) navigator.vibrate(15);
+      renderSendStatus();
+    }
+    return;
+  }
   if (swipeDiscarded || !isDiscardSwipe(x, y)) return;
   swipeDiscarded = true;
   recorder.release(true);
@@ -785,7 +806,7 @@ function recordingFingerIsHeld(event) {
 }
 
 function interruptRecordingTouch() {
-  const wasRecording = microphoneState === 'recording' && !swipeDiscarded;
+  const wasRecording = microphoneState === 'recording' && !swipeDiscarded && !cancelArmed;
   finishRecording(true);
   if (wasRecording) showToast('触控已中断，请重新按住录音。');
 }
