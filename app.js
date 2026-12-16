@@ -603,6 +603,9 @@ audio.addEventListener('ended', stopPlayback);
 let microphoneState = 'idle';
 let recordInput;
 let cancelArmed = false;
+// 原生录音的"松手回接窗口":UP 之后极短时间内又按回来(触摸闪断/手抖误报UP),视为同一段继续录
+let nativeReleaseTimer;
+let nativeReleasePoint = null;
 let holdClock;
 
 function renderSendStatus() {
@@ -782,6 +785,11 @@ function startRecording(input) {
 function finishRecording(discard = false) {
   const input = recordInput;
   if (!input) return;
+  if (nativeReleaseTimer) {
+    clearTimeout(nativeReleaseTimer);
+    nativeReleaseTimer = undefined;
+    nativeReleasePoint = null;
+  }
   recordInput = undefined;
   const cancelled = discard || cancelArmed;
   cancelArmed = false;
@@ -823,11 +831,34 @@ function moveRecording(x, y) {
 // 原生层接通「按住说话」的触摸(Java 直接处理上下滑动,不经过 WebView 的手势识别,和微信一样)
 window.__vpaNativeHold = (phase, x, y) => {
   if (phase === 'down') {
+    if (recordInput?.kind === 'native' && nativeReleaseTimer) {
+      // 松手后极短时间内又按回来:接着刚才那段继续录,不打断
+      clearTimeout(nativeReleaseTimer);
+      nativeReleaseTimer = undefined;
+      nativeReleasePoint = null;
+      diagInterrupt('触摸闪断/误报松手,已自动续录');
+      return;
+    }
     if (!recordInput) startRecording({ kind: 'native', id: 'native', x, y });
   } else if (recordInput?.kind === 'native') {
-    if (phase === 'move') moveRecording(x, y);
-    else if (phase === 'up') finishRecording(isDiscardSwipe(x, y));
-    else if (phase === 'cancel') { diagInterrupt('系统取消触摸(ACTION_CANCEL)'); finishRecording(false); }
+    if (phase === 'move') {
+      if (!nativeReleaseTimer) moveRecording(x, y);
+    } else if (phase === 'up') {
+      if (nativeReleaseTimer) return;
+      nativeReleasePoint = { x, y };
+      nativeReleaseTimer = setTimeout(() => {
+        nativeReleaseTimer = undefined;
+        const point = nativeReleasePoint;
+        nativeReleasePoint = null;
+        if (recordInput?.kind === 'native') finishRecording(isDiscardSwipe(point.x, point.y));
+      }, 350);
+    } else if (phase === 'cancel') {
+      clearTimeout(nativeReleaseTimer);
+      nativeReleaseTimer = undefined;
+      nativeReleasePoint = null;
+      diagInterrupt('系统取消触摸(ACTION_CANCEL)');
+      finishRecording(false);
+    }
   }
 };
 
