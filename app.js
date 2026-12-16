@@ -1155,6 +1155,30 @@ document.querySelectorAll('[data-close]').forEach(control => {
   });
 });
 
+// 安卓系统返回(返回键/侧滑返回):由原生调用。
+// 先关弹窗 → 退出选择/提词模式 → 从项目页回首页;已在首页返回 false,交还系统处理(退出 App)
+window.__vpaHandleBack = () => {
+  const dialog = document.querySelector('dialog[open]');
+  if (dialog) {
+    if ((dialog === exportDialog && exporting) || (dialog === projectDialog && projectCommit)) return true;
+    dialog.close();
+    return true;
+  }
+  if (selection) {
+    $('#select-clips').click();
+    return true;
+  }
+  if (prompterView) {
+    setPrompterView(false);
+    return true;
+  }
+  if (project) {
+    $('#back-home').click();
+    return true;
+  }
+  return false;
+};
+
 showHome();
 if (location.protocol.startsWith('http') && window.isSecureContext && 'serviceWorker' in navigator) {
   navigator.serviceWorker.register('./sw.js').catch(error => console.warn('离线缓存未启用', error));
