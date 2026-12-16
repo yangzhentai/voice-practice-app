@@ -805,16 +805,11 @@ function recordingFingerIsHeld(event) {
   return Array.from(event.touches).some(touch => touch.identifier === recordInput.id);
 }
 
-function interruptRecordingTouch() {
-  const wasRecording = microphoneState === 'recording' && !swipeDiscarded && !cancelArmed;
-  finishRecording(true);
-  if (wasRecording) showToast('触控已中断，请重新按住录音。');
-}
-
 holdButton.addEventListener('touchstart', event => {
   const touch = event.changedTouches[0];
+  // 上一次触摸没有收到结束事件(例如被系统手势打断)时,先把那一段保存下来
   if (recordInput?.kind === 'touch' && (recordingTouch(event) || !recordingFingerIsHeld(event))) {
-    interruptRecordingTouch();
+    finishRecording(false);
   }
   if (!touch || !startRecording({ kind: 'touch', id: touch.identifier, x: touch.clientX, y: touch.clientY })) return;
   if (event.cancelable) event.preventDefault();
@@ -829,8 +824,8 @@ for (const type of ['touchend', 'touchcancel']) {
   window.addEventListener(type, event => {
     if (recordInput?.kind !== 'touch' || recordingFingerIsHeld(event)) return;
     const touch = recordingTouch(event);
-    if (type === 'touchend' && touch) finishRecording(isDiscardSwipe(touch.clientX, touch.clientY));
-    else interruptRecordingTouch();
+    // 系统中断(touchcancel)时不要丢弃录音:和正常松手一样保存(除非手指在取消区)
+    finishRecording(touch ? isDiscardSwipe(touch.clientX, touch.clientY) : false);
   }, { capture: true, passive: true });
 }
 
@@ -852,12 +847,13 @@ document.addEventListener('keydown', event => {
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) return;
   endPrompterGesture();
-  finishRecording(true);
+  // 切到后台/被系统打断时,把已经录到的这一段保存下来,而不是丢弃
+  finishRecording(false);
 });
 window.addEventListener('blur', () => {
   if (recordInput?.kind === 'touch' && !document.hidden) return;
   endPrompterGesture();
-  finishRecording(true);
+  finishRecording(false);
 });
 
 async function sendRecording() {

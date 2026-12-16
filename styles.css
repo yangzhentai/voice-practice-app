@@ -155,7 +155,8 @@ h1, h2, p { margin: 0; }
 .dock {
   flex: 0 0 auto;
   border-top: 1px solid var(--rule);
-  padding: 10px 8px calc(11px + env(safe-area-inset-bottom));
+  /* 底部留出安全距离,避免按钮落入安卓全面屏手势的底部触控区(会抢触摸导致录音中断) */
+  padding: 10px 8px calc(40px + env(safe-area-inset-bottom));
   background: var(--bar);
 }
 .hold-button {
