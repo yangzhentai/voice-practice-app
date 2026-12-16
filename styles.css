@@ -155,19 +155,19 @@ h1, h2, p { margin: 0; }
 .dock {
   flex: 0 0 auto;
   border-top: 1px solid var(--rule);
-  padding: 10px 13px calc(11px + env(safe-area-inset-bottom));
+  padding: 10px 8px calc(11px + env(safe-area-inset-bottom));
   background: var(--bar);
 }
 .hold-button {
   width: 100%;
-  min-height: 48px;
+  min-height: 64px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 10px;
   background: #fff;
   color: var(--ink);
   box-shadow: 0 1px 2px #00000014;
   font-weight: 630;
-  font-size: 16px;
+  font-size: 17px;
   letter-spacing: 1px;
   touch-action: none;
   user-select: none;
@@ -221,6 +221,11 @@ dialog p { color: var(--muted); font-size: 14px; line-height: 1.65; }
 dialog form > p { text-align: center; }
 #settings-form > .settings-note, #settings-status { margin-top: 8px; text-align: left; font-size: 13px; }
 #settings-status { color: var(--red); }
+.backup-box { margin-top: 16px; padding-top: 14px; border-top: 1px solid #ececec; }
+.backup-box .field-label { margin-bottom: 2px; }
+.backup-box .settings-note { text-align: left; font-size: 13px; color: var(--muted); margin-top: 2px; }
+.backup-actions { display: flex; gap: 8px; margin-top: 10px; }
+.backup-actions .button { flex: 1; }
 .field-label { display: block; font-size: 14px; font-weight: 620; margin-bottom: 6px; }
 input, select, textarea { display: block; width: 100%; border: 1px solid #ddd; border-radius: 8px; padding: 10px; color: var(--ink); background: #fafafa; font-size: 16px; }
 textarea { min-height: 85px; max-height: 40vh; resize: vertical; line-height: 1.55; }

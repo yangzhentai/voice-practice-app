@@ -1,4 +1,4 @@
-import { getOverview, getProject, saveProject, removeProject, saveRecording, removeRecordings } from './storage.js';
+import { getOverview, getProject, saveProject, removeProject, saveRecording, removeRecordings, getAllData, importBackup } from './storage.js';
 import { createRecorder, exportAudio } from './audio.js';
 
 // 平台会在页面右下角注入悬浮徽章;检测到后给底部控件留出空间,避免误触。
@@ -102,6 +102,103 @@ $('#settings-form').addEventListener('submit', event => {
   }
 });
 $('#export-gap').addEventListener('change', updateExportGapPreview);
+
+function blobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = String(reader.result || '');
+      const comma = result.indexOf(',');
+      resolve(comma >= 0 ? result.slice(comma + 1) : '');
+    };
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+}
+
+function base64ToBlob(base64, type) {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  return new Blob([bytes], { type: type || 'application/octet-stream' });
+}
+
+async function exportBackup() {
+  try {
+    const { projects: projectList, recordings: clipList } = await getAllData();
+    const recordings = [];
+    for (const clip of clipList) {
+      recordings.push({
+        id: clip.id,
+        projectId: clip.projectId,
+        duration: clip.duration,
+        createdAt: clip.createdAt,
+        type: clip.blob?.type || 'audio/webm',
+        data: clip.blob ? await blobToBase64(clip.blob) : '',
+      });
+    }
+    const backup = {
+      app: 'vpa-backup',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      projects: projectList,
+      recordings,
+    };
+    const blob = new Blob([JSON.stringify(backup)], { type: 'application/json' });
+    const now = new Date();
+    const pad = n => String(n).padStart(2, '0');
+    const name = `口播练习室-备份-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}.json`;
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = name;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+    showToast(`已导出 ${projectList.length} 个项目 · ${recordings.length} 条录音`);
+  } catch (error) {
+    showError(error, '导出失败，请重试。');
+  }
+}
+
+async function importBackupFile(file) {
+  try {
+    const data = JSON.parse(await file.text());
+    if (!data || data.app !== 'vpa-backup' || !Array.isArray(data.projects) || !Array.isArray(data.recordings)) {
+      showToast('这不是口播练习室的备份文件');
+      return;
+    }
+    const projectList = data.projects.filter(item =>
+      item && typeof item.id === 'string' && typeof item.name === 'string');
+    const recordingList = [];
+    for (const item of data.recordings) {
+      if (!item || typeof item.id !== 'string' || typeof item.projectId !== 'string' || typeof item.data !== 'string') continue;
+      try {
+        recordingList.push({
+          id: item.id,
+          projectId: item.projectId,
+          duration: Number(item.duration) || 0,
+          createdAt: Number(item.createdAt) || Date.now(),
+          blob: base64ToBlob(item.data, item.type),
+        });
+      } catch { /* skip broken recording */ }
+    }
+    await importBackup(projectList, recordingList);
+    settingsDialog.close();
+    showHome();
+    showToast(`已导入 ${projectList.length} 个项目 · ${recordingList.length} 条录音`);
+  } catch (error) {
+    showError(error, '导入失败：备份文件可能已损坏。');
+  }
+}
+
+$('#backup-export').addEventListener('click', exportBackup);
+$('#backup-import').addEventListener('click', () => $('#backup-file').click());
+$('#backup-file').addEventListener('change', event => {
+  const file = event.target.files?.[0];
+  event.target.value = '';
+  if (file) importBackupFile(file);
+});
 
 function showToast(message) {
   const toast = $('#toast');
@@ -644,7 +741,7 @@ function finishRecording(discard = false) {
 function isDiscardSwipe(x, y) {
   const up = recordInput.y - y;
   return recordInput.kind === 'touch'
-    ? up >= 76 && up >= Math.abs(x - recordInput.x) * 1.15
+    ? up >= 120 && up >= Math.abs(x - recordInput.x) * 1.15
     : up >= 54;
 }
 

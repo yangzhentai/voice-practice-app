@@ -126,3 +126,26 @@ export function removeRecordings(projectId, ids) {
     });
   });
 }
+
+export function getAllData() {
+  return transact([projects, clips], 'readonly', tx => {
+    const allProjects = tx.objectStore(projects).getAll();
+    const allRecordings = tx.objectStore(clips).getAll();
+    return () => ({ projects: allProjects.result, recordings: allRecordings.result });
+  });
+}
+
+export function importBackup(projectList, recordingList) {
+  return transact([projects, clips], 'readwrite', tx => {
+    const projectStore = tx.objectStore(projects);
+    const clipStore = tx.objectStore(clips);
+    for (const item of projectList) {
+      const check = projectStore.get(item.id);
+      check.onsuccess = () => { if (!check.result) projectStore.put(item); };
+    }
+    for (const item of recordingList) {
+      const check = clipStore.get(item.id);
+      check.onsuccess = () => { if (!check.result) clipStore.put(item); };
+    }
+  });
+}

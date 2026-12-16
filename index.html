@@ -97,6 +97,15 @@
       <label class="field-label" for="default-export-gap">合并时的默认间隔</label>
       <select id="default-export-gap"></select>
       <p class="settings-note">适用于所有项目，每两条语音之间会插入这段静音。</p>
+      <div class="backup-box">
+        <h3 class="field-label">数据备份</h3>
+        <p class="settings-note">录音只保存在当前浏览器中。更换网址或设备前，先在这里导出备份，再到新地址导入即可恢复。</p>
+        <div class="backup-actions">
+          <button type="button" id="backup-export" class="button secondary">导出全部数据</button>
+          <button type="button" id="backup-import" class="button secondary">导入备份</button>
+          <input type="file" id="backup-file" hidden>
+        </div>
+      </div>
       <p id="settings-status" class="danger-text" role="status" hidden></p>
       <div class="dialog-actions">
         <button type="button" data-close class="button secondary">取消</button>
